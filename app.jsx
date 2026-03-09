@@ -70,11 +70,10 @@ JMP 0`,
 
 const WARRIOR_LIBRARY = {
   daredevil: {
-    label: 'DAREDEVIL — Estefi',
+    label: 'DAREDEVIL',
     code: `;redcode-94b
 ;assert 1
 ;name DAREDEVIL
-;author Estefi
 ;strategy EMPATAR
 ;date 2022-Feb-25
 ;version 1
@@ -94,11 +93,10 @@ main:		mov imp, @counter
 		jmp main`,
   },
   motherland: {
-    label: 'MOTHERLAND — La Esti',
+    label: 'MOTHERLAND',
     code: `;redcode-94b
 ;assert 1
 ;name MOTHERLAND
-;author La Esti
 ;strategy kill_the_opponent
 ;date 2022-Feb-25
 ;version 1
@@ -112,10 +110,9 @@ loop:	add #121, bomb
 	jmp loop`,
   },
   magoReal: {
-    label: 'MAGO DEL TIEMPO R — PASCAL',
+    label: 'MAGO DEL TIEMPO R',
     code: `;redcode
 ;name MAGO DEL TIEMPO R
-;author PASCAL
 ;version 2
 
 gate equ -10
@@ -133,12 +130,11 @@ patapum  dat <gate-2, <gate-3
 end coso`,
   },
   magoTiempo: {
-    label: 'MAGO DEL TIEMPO — anonymous',
+    label: 'EL SABIO OSCURO',
     code: `;redcode-94b
 ;assert 1
-;name MAGO DEL TIEMPO
+;name EL SABIO OSCURO
 ;kill <NEW_WARRIOR>
-;author anonymous
 ;strategy kill_the_opponent
 ;date 2019-Feb-06
 ;version 1
@@ -424,6 +420,20 @@ function downloadTextFile(filename, text) {
   URL.revokeObjectURL(url);
 }
 
+function buildNewWarriorTemplate(side) {
+  return `;redcode-94b
+;name Nuevo Guerrero ${side}
+;author Tu nombre
+;strategy Describe aquí tu idea
+
+        ORG start
+
+start   MOV 0, 1
+        JMP start
+
+END start`;
+}
+
 function App() {
   const storedTheme = useMemo(() => readStoredTheme(), []);
   const [themePreset, setThemePreset] = useState(storedTheme.preset);
@@ -442,6 +452,7 @@ function App() {
   const [validationA, setValidationA] = useState(null);
   const [validationB, setValidationB] = useState(null);
   const [notice, setNotice] = useState('');
+  const [winnerModalOpen, setWinnerModalOpen] = useState(false);
 
   const canvasRef = useRef(null);
   const timerRef = useRef(null);
@@ -499,6 +510,10 @@ function App() {
     }
   }, [sim.halted]);
 
+  useEffect(() => {
+    if (sim.halted) setWinnerModalOpen(true);
+  }, [sim.halted, sim.cycle]);
+
   const hoverCell = useMemo(() => {
     if (hoverIndex == null) return null;
     return sim.core[hoverIndex] || null;
@@ -515,6 +530,36 @@ function App() {
     A: sim.warriors?.[0]?.name || 'Guerrero A',
     B: sim.warriors?.[1]?.name || 'Guerrero B',
   }), [sim.warriors]);
+
+  const winnerMeta = useMemo(() => {
+    if (sim.winner === 'A') return sim.warriors?.[0] || null;
+    if (sim.winner === 'B') return sim.warriors?.[1] || null;
+    return null;
+  }, [sim.winner, sim.warriors]);
+
+  const modalData = useMemo(() => {
+    if (!sim.halted) return null;
+    if (sim.winner === 'A' || sim.winner === 'B') {
+      const winnerName = sim.winner === 'A' ? warriorNames.A : warriorNames.B;
+      const author = winnerMeta?.author?.trim() || 'Autoría no indicada';
+      return {
+        className: sim.winner === 'A' ? 'modal-a' : 'modal-b',
+        overline: 'Batalla terminada',
+        title: winnerName,
+        subtitle: sim.winner === 'A' ? 'Victoria del Guerrero A' : 'Victoria del Guerrero B',
+        author,
+        reason: sim.winReason || 'Victoria confirmada.',
+      };
+    }
+    return {
+      className: 'modal-draw',
+      overline: 'Batalla terminada',
+      title: 'Empate',
+      subtitle: 'No hubo un vencedor único',
+      author: 'Sin autoría ganadora',
+      reason: sim.winReason || 'La batalla terminó sin ganador.',
+    };
+  }, [sim, warriorNames, winnerMeta]);
 
   const outcome = useMemo(() => {
     const aliveA = sim.queues.A.length;
@@ -691,6 +736,7 @@ function App() {
     }
 
     const battle = Engine.createBattle(resultA.compiled, resultB.compiled, settings);
+    setWinnerModalOpen(false);
     setSim({ ...battle });
     setRunning(keepRunning);
     setNotice('Compilación correcta. Batalla preparada.');
@@ -704,6 +750,7 @@ function App() {
     setValidationB(null);
     setLibraryKeyA('');
     setLibraryKeyB('');
+    setWinnerModalOpen(false);
     setRunning(false);
     setNotice(`Preset cargado: ${PRESETS[key].label}.`);
   }
@@ -720,19 +767,38 @@ function App() {
       setCodeB(code);
       setValidationB(null);
     }
+    setWinnerModalOpen(false);
     setRunning(false);
     setNotice(`Guerrero ${side} cargado: ${WARRIOR_LIBRARY[key].label}.`);
+  }
+
+  function newWarrior(side) {
+    const code = buildNewWarriorTemplate(side);
+    if (side === 'A') {
+      setLibraryKeyA('');
+      setCodeA(code);
+      setValidationA(null);
+    } else {
+      setLibraryKeyB('');
+      setCodeB(code);
+      setValidationB(null);
+    }
+    setWinnerModalOpen(false);
+    setRunning(false);
+    setNotice(`Plantilla nueva creada para ${side}.`);
   }
 
   function stepOnce() {
     setRunning(false);
     setTurboActive(false);
+    setWinnerModalOpen(false);
     setSim((prev) => ({ ...Engine.stepBattle(prev) }));
   }
 
   function stepBatch(count) {
     setRunning(false);
     setTurboActive(false);
+    setWinnerModalOpen(false);
     setSim((prev) => ({ ...Engine.runSteps(prev, count) }));
   }
 
@@ -814,20 +880,6 @@ function App() {
 
   return (
     <div className="app-shell">
-      <header className="hero">
-        <div>
-          <h1>Core War Web Arena</h1>
-          <p>
-            Motor estilo ICWS&apos;94 con depurador, trazas de ejecución, paletas personalizables, guardado local de guerreros e importación directa desde archivo.
-          </p>
-        </div>
-        <div className="hero-badges">
-          <span>HTML5 + JSX</span>
-          <span>GitHub Pages</span>
-          <span>Sin backend</span>
-          <span>Core {sim.settings.coreSize}</span>
-        </div>
-      </header>
 
       <main className="layout">
         <section className="left-column">
@@ -896,6 +948,7 @@ function App() {
                 </div>
                 <textarea value={codeA} onChange={(e) => { setLibraryKeyA(''); setCodeA(e.target.value); }} spellCheck="false" />
                 <div className="editor-actions">
+                  <button onClick={() => newWarrior('A')}>Nuevo guerrero</button>
                   <button onClick={() => validateSide('A')}>Validar</button>
                   <button onClick={() => saveWarriorLocal('A')}>Guardar local</button>
                   <button onClick={() => loadWarriorLocal('A')}>Cargar local</button>
@@ -908,7 +961,7 @@ function App() {
                     {validationA.ok ? (
                       <>
                         <strong>{validationA.name}</strong>
-                        <span>Autor: {validationA.author}</span>
+                        {validationA.author && validationA.author !== 'No indicada' && <span>Autor: {validationA.author}</span>}
                         <span>Longitud: {validationA.length}</span>
                         <span>Entry: {validationA.entryPoint}</span>
                         <span>PIN: {validationA.pin}</span>
@@ -935,6 +988,7 @@ function App() {
                 </div>
                 <textarea value={codeB} onChange={(e) => { setLibraryKeyB(''); setCodeB(e.target.value); }} spellCheck="false" />
                 <div className="editor-actions">
+                  <button onClick={() => newWarrior('B')}>Nuevo guerrero</button>
                   <button onClick={() => validateSide('B')}>Validar</button>
                   <button onClick={() => saveWarriorLocal('B')}>Guardar local</button>
                   <button onClick={() => loadWarriorLocal('B')}>Cargar local</button>
@@ -947,7 +1001,7 @@ function App() {
                     {validationB.ok ? (
                       <>
                         <strong>{validationB.name}</strong>
-                        <span>Autor: {validationB.author}</span>
+                        {validationB.author && validationB.author !== 'No indicada' && <span>Autor: {validationB.author}</span>}
                         <span>Longitud: {validationB.length}</span>
                         <span>Entry: {validationB.entryPoint}</span>
                         <span>PIN: {validationB.pin}</span>
@@ -964,16 +1018,19 @@ function App() {
             </div>
           </div>
 
-          <div className="panel core-panel">
-            <div className="panel-title-row">
-              <h2>Core</h2>
-              <div className="legend">
-                <span><i className="swatch" style={{ background: theme.core.ownerA }}></i>A</span>
-                <span><i className="swatch" style={{ background: theme.core.ownerB }}></i>B</span>
-                <span><i className="swatch" style={{ background: theme.core.readA }}></i>Read</span>
-                <span><i className="swatch" style={{ background: theme.core.execA }}></i>Exec/IP</span>
-              </div>
-            </div>
+          <div className="panel core-panel collapsible">
+            <details open>
+              <summary>Core y memoria</summary>
+              <div className="collapsible-body">
+                <div className="panel-title-row">
+                  <h2>Core</h2>
+                  <div className="legend">
+                    <span><i className="swatch" style={{ background: theme.core.ownerA }}></i>A</span>
+                    <span><i className="swatch" style={{ background: theme.core.ownerB }}></i>B</span>
+                    <span><i className="swatch" style={{ background: theme.core.readA }}></i>Read</span>
+                    <span><i className="swatch" style={{ background: theme.core.execA }}></i>Exec/IP</span>
+                  </div>
+                </div>
             <canvas
               ref={canvasRef}
               width="1000"
@@ -1012,6 +1069,8 @@ function App() {
                 )}
               </div>
             </div>
+              </div>
+            </details>
           </div>
         </section>
 
@@ -1044,11 +1103,14 @@ function App() {
             </div>
           </div>
 
-          <div className="panel palette-panel">
-            <div className="panel-title-row">
-              <h2>Paletas</h2>
-              <button onClick={() => setThemeFromPreset(themePreset)}>Restaurar preset</button>
-            </div>
+          <div className="panel palette-panel collapsible">
+            <details open>
+              <summary>Paletas</summary>
+              <div className="collapsible-body">
+                <div className="panel-title-row">
+                  <h2>Paletas</h2>
+                  <button onClick={() => setThemeFromPreset(themePreset)}>Restaurar preset</button>
+                </div>
             <div className="row wrap gap">
               <div>
                 <label className="label">Preset visual</label>
@@ -1083,6 +1145,8 @@ function App() {
                 </div>
               </div>
             </div>
+              </div>
+            </details>
           </div>
 
           <div className="panel debugger-panel">
@@ -1110,11 +1174,27 @@ function App() {
               <li>Modos: #, $, @, *, &lt;, &gt;, {'{'} y {'}'}.</li>
               <li>Modificadores: .A, .B, .AB, .BA, .F, .X, .I.</li>
               <li>Editor libre de guerreros con validación de compilación, guardado local, exportación e importación.</li>
-              <li>Turbo al mantener pulsado y resolución visual mejorada de victoria, derrota o empate.</li>
+              <li>Turbo seleccionable y resolución visual mejorada de victoria, derrota o empate.</li>
             </ul>
           </div>
         </aside>
       </main>
+      {winnerModalOpen && modalData && (
+        <div className="modal-backdrop" onClick={() => setWinnerModalOpen(false)}>
+          <div className={`modal-card ${modalData.className}`} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-hero">
+              <div className="modal-overline">{modalData.overline}</div>
+              <div className="modal-title">{modalData.title}</div>
+              <div className="modal-subtitle">{modalData.subtitle}</div>
+              <div className="modal-author">{modalData.author}</div>
+              <div className="modal-reason">{modalData.reason}</div>
+            </div>
+            <div className="modal-actions">
+              <button onClick={() => setWinnerModalOpen(false)}>Cerrar</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
